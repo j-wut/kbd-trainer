@@ -1,0 +1,33 @@
+name: Cleanup runs
+
+on:
+  push:
+    branches: [ "claude/project-thread-fctpg7" ]
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Delete old workflow runs
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        KEEP: "42911998364"
+        SELF: ${{ github.run_id }}
+      run: |
+        ids=$(gh api --paginate "repos/$REPO/actions/runs?per_page=100" --jq '.workflow_runs[].id')
+        deleted=0; failed=0
+        for id in $ids; do
+          if [ "$id" = "$KEEP" ] || [ "$id" = "$SELF" ]; then echo "keep   $id"; continue; fi
+          if gh api -X DELETE "repos/$REPO/actions/runs/$id" >/dev/null; then
+            echo "delete $id"; deleted=$((deleted+1))
+          else
+            echo "FAILED $id"; failed=$((failed+1))
+          fi
+        done
+        echo "deleted=$deleted failed=$failed"
+        echo "Remaining runs:"
+        gh api "repos/$REPO/actions/runs" --jq '.workflow_runs[] | "\(.id) \(.name) \(.head_branch) \(.conclusion)"'
